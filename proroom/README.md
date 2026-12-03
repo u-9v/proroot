@@ -30,7 +30,7 @@
 | Linux 运行时 | 基于 proroot（LD_PRELOAD + 二进制补丁，零 ptrace 开销），真 glibc，可跑 Node.js / Python / git / Chromium |
 | 多系统 | 同时安装多个 rootfs，随时切换，互不干扰 |
 | 终端 | 内置终端界面，支持 ANSI 颜色、命令历史、长任务流式输出 |
-| MCP | 32 个工具，覆盖执行、文件、系统生命周期、备份恢复 |
+| MCP | 33 个工具，覆盖执行、文件、系统生命周期、备份恢复、运行时检查与热修复 |
 | 备份 | 整机 tar.gz 快照，保留权限 / 符号链接 / 硬链接，可增量管理多份 |
 | 导出 / 导入 | 整机打包到 `/sdcard/Download`，或从任意 tar.gz 导入为新系统 |
 | 还原 | 一键回滚，还原前自动快照当前系统 |
@@ -131,7 +131,11 @@ adb forward tcp:8765 tcp:8765
 | `proroom_pull` / `proroom_push` | 单文件在 guest 与设备之间搬运 |
 
 ### 其他
-`proroom_network`、`proroom_config_get`、`proroom_config_set`、`proroom_logs`。
+`proroom_network`、`proroom_config_get`、`proroom_config_set`、`proroom_launcher_inspect`、`proroom_logs`。
+
+`proroom_launcher_inspect` 返回下一次 exec 的完整 argv、解析后的 bind 表、环境变量与 5 个原生库的 sha256。
+启动类问题先用它定位，再用 `proroom_config_set {"binds":[...]}` 热修，无需重新打包：
+bind 支持 `host:guest`，裸路径会被自动展开成 `host:host`。
 
 ## 一个典型的 AI 会话
 
@@ -166,7 +170,7 @@ proroom/
         │   └── Diagnostics.kt        自检
         ├── mcp/
         │   ├── McpServer.kt          Streamable HTTP + JSON-RPC 2.0
-        │   └── McpTools.kt           32 个工具
+        │   └── McpTools.kt           33 个工具
         └── ui/MainActivity.kt        WebView + JS bridge
 ```
 

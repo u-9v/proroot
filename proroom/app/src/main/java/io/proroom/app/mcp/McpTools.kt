@@ -148,6 +148,7 @@ class McpTools(private val ctx: Context) {
                 "device" to SysInfo.deviceJson(ctx),
                 "runtime_ready" to proroot.isRuntimeReady(),
                 "missing_native_libs" to J.arr(proroot.missingLibs()),
+                "binds" to J.arr(proroot.resolveBinds()),
                 "default_system" to def,
                 "installed_systems" to J.arr(systems.map {
                     J.obj(
@@ -788,7 +789,7 @@ class McpTools(private val ctx: Context) {
 
         tool(
             "proroom_config_get",
-            "Read runtime configuration (port, token presence, default system, autostart). Secrets are never returned.",
+            "Read runtime configuration (port, token presence, default system, autostart, binds). Secrets are never returned.",
             LinkedHashMap()
         ) {
             J.obj(
@@ -798,6 +799,8 @@ class McpTools(private val ctx: Context) {
                 "bind_lan" to Config.mcpBindLan(ctx),
                 "autostart" to Config.mcpAutoStart(ctx),
                 "default_system" to Config.defaultSystem(ctx),
+                "binds" to J.arr(Config.binds(ctx)),
+                "proroot_verbose" to Config.prorootVerbose(ctx),
                 "app_version" to appVersion(),
                 "sdk_int" to Build.VERSION.SDK_INT
             )
@@ -805,14 +808,16 @@ class McpTools(private val ctx: Context) {
 
         tool(
             "proroom_config_set",
-            "Update runtime configuration. Changing port/token/lan requires restarting the MCP service; " +
-                "the response tells you the new URL.",
+            "Update runtime configuration without rebuilding the app. Changing port/token/lan requires restarting " +
+                "the MCP service; binds/verbose take effect on the next exec. The response tells you the new state.",
             linkedMapOf(
                 "port" to int("New TCP port (1024-65535)"),
                 "token" to str("Bearer token; empty string disables auth"),
                 "default_system" to str("Default system name"),
                 "bind_lan" to bool("Listen on all interfaces (true) or loopback only"),
-                "autostart" to bool("Start MCP service when the app launches")
+                "autostart" to bool("Start MCP service when the app launches"),
+                "binds" to J.prop("array", "Bind list, one host:guest entry per item; bare paths are expanded to host:host"),
+                "proroot_verbose" to bool("Enable PROROOT_VERBOSE=1 logging for the next exec")
             )
         ) { a ->
             if (a.has("port")) Config.setMcpPort(ctx, a.jint("port", Config.mcpPort(ctx)))
@@ -820,13 +825,59 @@ class McpTools(private val ctx: Context) {
             if (a.has("default_system")) Config.setDefaultSystem(ctx, a.jstr("default_system", ""))
             if (a.has("bind_lan")) Config.setMcpBindLan(ctx, a.jbool("bind_lan", true))
             if (a.has("autostart")) Config.setMcpAutoStart(ctx, a.jbool("autostart", true))
+            if (a.has("proroot_verbose")) Config.setProrootVerbose(ctx, a.jbool("proroot_verbose", false))
+            a.optJSONArray("binds")?.let { arr ->
+                val list = ArrayList<String>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "").trim()
+                    if (v.isNotEmpty()) list.add(v)
+                }
+                Config.setBinds(ctx, list)
+            }
             J.obj(
                 "ok" to true,
                 "port" to Config.mcpPort(ctx),
                 "token_set" to Config.mcpToken(ctx).isNotEmpty(),
                 "bind_lan" to Config.mcpBindLan(ctx),
                 "default_system" to Config.defaultSystem(ctx),
-                "note" to "restart the MCP service for port/token/lan changes to take effect"
+                "binds" to J.arr(Config.binds(ctx)),
+                "binds_resolved" to J.arr(proroot.resolveBinds()),
+                "proroot_verbose" to Config.prorootVerbose(ctx),
+                "note" to "restart the MCP service for port/token/lan changes; binds/verbose apply to the next exec"
+            )
+        }
+
+        tool(
+            "proroom_launcher_inspect",
+            "Show the exact argv, resolved binds, environment and native binary hashes used by the next exec. " +
+                "Use this when a guest command fails before it starts.",
+            linkedMapOf(
+                "system" to str("Target system; defaults to the configured default"),
+                "command" to str("Command that would be executed", "true"),
+                "workdir" to str("Guest working directory", "/root")
+            )
+        ) { a ->
+            val sys = systemArg(a)
+            val cmd = a.jstr("command") ?: "true"
+            val wd = a.jstr("workdir") ?: "/root"
+            val env = proroot.buildEnvironment()
+            val envOut = JSONObject()
+            for (k in listOf("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "PROROOT_TMP_DIR", "PROROOT_VERBOSE")) {
+                envOut.put(k, env[k] ?: "")
+            }
+            J.obj(
+                "ok" to true,
+                "system" to sys,
+                "rootfs" to proroot.systemDir(sys).absolutePath,
+                "launcher" to proroot.launcher.absolutePath,
+                "argv" to J.arr(proroot.buildCommand(sys, cmd, wd)),
+                "binds_raw" to J.arr(Config.binds(ctx)),
+                "binds_resolved" to J.arr(proroot.resolveBinds()),
+                "workdir" to wd,
+                "env" to envOut,
+                "libs" to J.arr(proroot.libInfo().map {
+                    J.obj("name" to it.name, "size" to it.size, "sha256" to it.sha256)
+                })
             )
         }
 

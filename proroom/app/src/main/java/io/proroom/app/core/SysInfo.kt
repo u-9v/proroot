@@ -91,10 +91,14 @@ class Diagnostics(private val ctx: Context) {
 
         if (installed) {
             val r = proroot.runOnce(sys, "cat /etc/os-release 2>/dev/null | head -n 2; echo; id -u; echo \$PATH", 25_000)
+            val binds = proroot.resolveBinds().joinToString(", ")
             check(
                 "guest_shell", r.exitCode == 0 && r.output.isNotBlank(),
-                "exit=${r.exitCode} out=${r.output.trim().replace("\n", " | ").take(300)}",
-                if (r.exitCode == 0) null else "The guest cannot start. Check proroom_logs for loader errors",
+                "exit=${r.exitCode} out=${r.output.trim().replace("\n", " | ").take(300)} | binds=$binds",
+                if (r.exitCode == 0) null
+                else "The guest cannot start. binds=$binds. Call proroom_launcher_inspect for the exact argv, " +
+                    "or fix with proroom_config_set {\"binds\":[\"/dev:/dev\",\"/proc:/proc\",\"/sys:/sys\"]}; " +
+                    "see proroom_logs for loader errors",
                 fatal = true
             )
             check("resolv_conf", File(dir, "etc/resolv.conf").isFile, "etc/resolv.conf")

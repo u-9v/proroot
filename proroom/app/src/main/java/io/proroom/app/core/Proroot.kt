@@ -8,6 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
 
 data class SystemInfo(
     val name: String,
@@ -121,12 +122,32 @@ class Proroot(private val ctx: Context) {
         }
     }
 
+    /**
+     * proroot's launcher requires "host:guest" for -b. The public README also
+     * documents a bare host path, but the build bundled with proroom rejects
+     * it with "bad bind format (expected host:guest)", which prevents the guest
+     * from starting at all. Normalize every entry so both forms work and a
+     * stale preference can never brick the runtime again.
+     */
+    fun normalizeBind(spec: String): String {
+        val s = spec.trim()
+        if (s.isEmpty()) return s
+        // A trailing '!' tells proroot not to dereference a symlinked guest path.
+        val bang = if (s.endsWith("!")) "!" else ""
+        val body = if (bang.isEmpty()) s else s.dropLast(1)
+        if (body.contains(':')) return body + bang
+        return "$body:$body$bang"
+    }
+
+    fun resolveBinds(): List<String> =
+        Config.binds(ctx).map { normalizeBind(it) }.filter { it.isNotEmpty() }
+
     /** Build the argv used to enter the guest. */
     fun buildCommand(
         system: String,
         command: String,
         workdir: String = "/root",
-        binds: List<String> = listOf("/dev", "/proc", "/sys")
+        binds: List<String>? = null
     ): List<String> {
         val root = systemDir(system)
         val argv = ArrayList<String>(24)
@@ -137,7 +158,9 @@ class Proroot(private val ctx: Context) {
         argv.add("--link2symlink")
         argv.add("-w")
         argv.add(workdir)
-        for (b in binds) {
+        for (raw in (binds ?: resolveBinds())) {
+            val b = normalizeBind(raw)
+            if (b.isEmpty()) continue
             argv.add("-b")
             argv.add(b)
         }
@@ -162,6 +185,10 @@ class Proroot(private val ctx: Context) {
         env.remove("LD_PRELOAD")
         env.remove("LD_LIBRARY_PATH")
         env.remove("LD_ASSUME_KERNEL")
+        if (Config.prorootVerbose(ctx)) {
+            env["PROROOT_VERBOSE"] = "1"
+            env["PROROOT_LOG_APPEND"] = File(ctx.filesDir, "proroot-verbose.log").absolutePath
+        }
         env.putAll(extra)
         return env
     }
@@ -253,6 +280,32 @@ class Proroot(private val ctx: Context) {
         } catch (_: Throwable) {
         }
         return bytes to count
+    }
+
+    data class LibInfo(val name: String, val size: Long, val sha256: String)
+
+    /**
+     * SHA-256 of the five native components. The bundled proroot build is not
+     * always identical to a public release, so report it explicitly instead of
+     * guessing compatibility from the README.
+     */
+    fun libInfo(): List<LibInfo> = REQUIRED_LIBS.map { name ->
+        val f = File(nativeDir, name)
+        if (!f.isFile) {
+            LibInfo(name, 0L, "missing")
+        } else {
+            val digest = MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    digest.update(buf, 0, n)
+                }
+            }
+            val hex = digest.digest().joinToString("") { b -> "%02x".format(b.toInt() and 0xff) }
+            LibInfo(name, f.length(), hex)
+        }
     }
 
     fun diskFree(): Long = try {
