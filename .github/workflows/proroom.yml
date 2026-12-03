@@ -1,0 +1,174 @@
+name: proroom
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'proroom/**'
+      - 'arm64-v8a/**'
+      - '.github/workflows/proroom.yml'
+  workflow_dispatch:
+  schedule:
+    # Daily: merge upstream proroot, then rebuild the APK.
+    - cron: '0 3 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: proroom-build
+  cancel-in-progress: false
+
+jobs:
+  sync-upstream:
+    name: Sync upstream proroot
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git identity
+        run: |
+          git config user.name "proroom-bot"
+          git config user.email "proroom-bot@users.noreply.github.com"
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          set -e
+          git remote add upstream https://github.com/coderredlab/proroot.git
+          git fetch --no-tags upstream main
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # -X ours keeps our side for conflicting hunks (nothing outside
+          # proroom/ is ever modified locally, so this only guards the
+          # README/binary layout). Non-conflicting upstream changes, including
+          # updated arm64-v8a binaries, are merged normally.
+          git merge --no-edit -X ours upstream/main || {
+            echo "Conflict while merging; keeping local versions of conflicting files."
+            git checkout --ours -- . || true
+            git add -A
+            git commit -m "chore: sync upstream proroot (kept local changes)"
+          }
+
+          if git diff --quiet origin/main HEAD; then
+            echo "No effective change after merge."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git push origin HEAD:main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build APK
+    needs: [sync-upstream]
+    if: |
+      always() &&
+      (needs.sync-upstream.result == 'success' || needs.sync-upstream.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Show merged revision
+        run: git log --oneline -3
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate Android SDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            SDK=/usr/local/lib/android/sdk
+          fi
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "sdk=$SDK"
+          ls "$SDK" || true
+          ls "$SDK/platforms" || true
+          ls "$SDK/build-tools" || true
+
+      - name: Ensure required SDK packages
+        run: |
+          set -e
+          SDK="$ANDROID_SDK_ROOT"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SM" ]; then SM="$(command -v sdkmanager || true)"; fi
+          if [ -n "$SM" ] && [ -x "$SM" ]; then
+            yes | "$SM" --licenses > /dev/null 2>&1 || true
+            "$SM" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
+          fi
+          test -d "$SDK/platforms/android-34" || { echo "android-34 platform missing"; exit 1; }
+
+      - name: Cache debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: proroom-debug-keystore-v1
+
+      - name: Build release APK
+        working-directory: proroom
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Collect APK
+        id: apk
+        run: |
+          set -e
+          SRC=$(find proroom/app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$SRC"
+          VERSION=$(grep -oE 'versionName = "[^"]+"' proroom/app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          SHA=$(git rev-parse --short HEAD)
+          OUT="proroom-${VERSION}-${SHA}.apk"
+          cp "$SRC" "$OUT"
+          ls -lh "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Verify APK contents
+        run: |
+          set -e
+          BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+          "$BT/aapt2" dump badging "${{ steps.apk.outputs.path }}" | head -5 || true
+          unzip -l "${{ steps.apk.outputs.path }}" | grep -E 'lib/arm64-v8a/libproroot' || {
+            echo "proroot binaries are missing from the APK"; exit 1; }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: proroom-apk-${{ steps.apk.outputs.sha }}
+          path: ${{ steps.apk.outputs.path }}
+          retention-days: 30
+
+      - name: Publish rolling release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          gh release view proroom-latest > /dev/null 2>&1 || \
+            gh release create proroom-latest \
+              --title "proroom (rolling build)" \
+              --notes "Automatically built from main on every change. Sideload the APK below." \
+              --prerelease
+          gh release upload proroom-latest "${{ steps.apk.outputs.path }}" --clobber
+          echo "Download: https://github.com/${{ github.repository }}/releases/download/proroom-latest/${{ steps.apk.outputs.path }}"

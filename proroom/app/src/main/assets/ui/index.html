@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>proroom</title>
+<style>
+:root{
+  --bg:#0B0F14; --panel:#11161D; --panel2:#161C25; --line:#1F2630;
+  --fg:#E6EDF3; --muted:#8B949E; --accent:#3DDC97; --accent-dim:#1B3B2E;
+  --red:#FF7B72; --amber:#D29922; --blue:#58A6FF;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",Roboto,sans-serif;
+  font-size:14px;overscroll-behavior:none}
+#app{display:flex;flex-direction:column;height:100%;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.logo{font-family:var(--mono);font-weight:600;font-size:16px;letter-spacing:-.2px}
+.logo span{color:var(--accent)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--red);flex:none}
+.dot.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.hdr-sub{font-size:11px;color:var(--muted);font-family:var(--mono);margin-left:auto;text-align:right;line-height:1.35;max-width:60%}
+.hdr-sub b{color:var(--accent);font-weight:500}
+nav{display:flex;border-bottom:1px solid var(--line);background:var(--bg);flex:none}
+nav button{flex:1;background:none;border:none;color:var(--muted);padding:11px 4px;font-size:12.5px;
+  border-bottom:2px solid transparent;font-family:inherit;cursor:pointer}
+nav button.active{color:var(--fg);border-bottom-color:var(--accent)}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.view{display:none} .view.active{display:block}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--fg);letter-spacing:.2px}
+.card p.hint{margin:0 0 10px;font-size:12px;color:var(--muted);line-height:1.55}
+.row{display:flex;gap:8px;align-items:center}
+.row.wrap{flex-wrap:wrap}
+label.f{display:block;font-size:11px;color:var(--muted);margin:0 0 5px 2px;letter-spacing:.3px}
+input[type=text],input[type=password],input[type=number],select{
+  width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+  border-radius:9px;padding:10px 11px;font-size:13px;font-family:inherit;outline:none}
+input:focus,select:focus{border-color:#2E4A3E}
+.field{margin-bottom:10px}
+button.btn{background:var(--accent);color:#04120C;border:none;border-radius:9px;padding:10px 14px;
+  font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap}
+button.btn:active{opacity:.8}
+button.btn.ghost{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
+button.btn.danger{background:#2A1519;color:var(--red);border:1px solid #43222A}
+button.btn.sm{padding:6px 10px;font-size:12px;border-radius:7px}
+button.btn:disabled{opacity:.45}
+
+/* terminal */
+#termWrap{display:flex;flex-direction:column;height:calc(100vh - 210px);min-height:280px}
+#termOut{flex:1;overflow-y:auto;background:#05080B;border:1px solid var(--line);border-radius:10px;
+  padding:10px;font-family:var(--mono);font-size:13px;line-height:1.52;white-space:pre-wrap;word-break:break-word}
+#termOut .cmd{color:var(--accent)}
+#termOut .meta{color:#5C6672}
+#termOut .err{color:var(--red)}
+#termIn{display:flex;gap:8px;margin-top:9px;align-items:center}
+#termIn .ps1{color:var(--accent);font-family:var(--mono);font-size:14px;flex:none}
+#termIn input{font-family:var(--mono);font-size:13px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-top:9px;padding-bottom:2px}
+.chip{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:20px;
+  padding:5px 11px;font-size:11.5px;white-space:nowrap;font-family:var(--mono);cursor:pointer}
+
+/* lists */
+.item{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:none}
+.item .grow{flex:1;min-width:0}
+.item .t{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .s{font-size:11.5px;color:var(--muted);margin-top:2px;font-family:var(--mono)}
+.empty{color:var(--muted);font-size:12.5px;text-align:center;padding:22px 0}
+.tag{display:inline-block;font-size:10px;padding:2px 6px;border-radius:5px;background:var(--accent-dim);
+  color:var(--accent);margin-left:6px;vertical-align:1px;font-family:var(--mono)}
+
+/* progress */
+#prog{display:none;margin-top:10px}
+#prog.on{display:block}
+.bar{height:5px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+#progTxt{font-size:11.5px;color:var(--muted);font-family:var(--mono);margin-top:6px;line-height:1.4}
+
+/* settings */
+.kv{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);gap:12px}
+.kv:last-child{border-bottom:none}
+.kv .k{font-size:13px}
+.kv .d{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
+pre.log{background:#05080B;border:1px solid var(--line);border-radius:9px;padding:10px;
+  font-family:var(--mono);font-size:11px;line-height:1.5;max-height:280px;overflow:auto;white-space:pre-wrap;color:#A9B4C0}
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:#1D2630;border:1px solid var(--line);
+  color:var(--fg);padding:10px 16px;border-radius:10px;font-size:12.5px;z-index:99;opacity:0;transition:opacity .2s;
+  pointer-events:none;max-width:86%;text-align:center}
+.toast.on{opacity:1}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="dot" id="dot"></div>
+    <div class="logo">pror<span>oo</span>m</div>
+    <div class="hdr-sub"><b id="mcpUrl">starting…</b><br><span id="devInfo"></span></div>
+  </header>
+
+  <nav>
+    <button class="active" data-v="term">终端</button>
+    <button data-v="sys">系统</button>
+    <button data-v="bak">备份</button>
+    <button data-v="cfg">设置</button>
+  </nav>
+
+  <main>
+    <!-- ===== terminal ===== -->
+    <section class="view active" id="v-term">
+      <div id="termWrap">
+        <div id="termOut"></div>
+        <div id="termIn">
+          <span class="ps1">$</span>
+          <input id="cmd" type="text" placeholder="在 Linux 中执行命令…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+          <button class="btn" id="runBtn">运行</button>
+        </div>
+        <div class="chips">
+          <div class="chip" data-cmd="uname -a">uname -a</div>
+          <div class="chip" data-cmd="cat /etc/os-release | head -3">os-release</div>
+          <div class="chip" data-cmd="df -h /">df -h</div>
+          <div class="chip" data-cmd="apt-get update">apt update</div>
+          <div class="chip" data-cmd="ps aux | head -20">ps</div>
+          <div class="chip" data-cmd="clear">clear</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== systems ===== -->
+    <section class="view" id="v-sys">
+      <div class="card">
+        <h3>已安装系统</h3>
+        <div id="sysList"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="card">
+        <h3>安装新系统</h3>
+        <p class="hint">从 Ubuntu Base arm64 官方镜像安装，约 30MB，需要几分钟。安装完成后即可用 apt 扩展。</p>
+        <div class="field"><label class="f">系统名称</label><input id="newSysName" type="text" placeholder="ubuntu"></div>
+        <div class="field"><label class="f">镜像源</label>
+          <select id="newSysSrc">
+            <option value="ubuntu">Ubuntu 24.04 LTS (推荐)</option>
+            <option value="ubuntu22">Ubuntu 22.04 LTS</option>
+          </select>
+        </div>
+        <button class="btn" id="installBtn">开始安装</button>
+        <div id="prog"><div class="bar"><i id="progBar"></i></div><div id="progTxt"></div></div>
+      </div>
+    </section>
+
+    <!-- ===== backups ===== -->
+    <section class="view" id="v-bak">
+      <div class="card">
+        <h3>创建备份</h3>
+        <p class="hint">备份整个系统为 tar.gz，可随时还原或导出到电脑。</p>
+        <div class="field"><label class="f">系统</label><select id="bakSys"></select></div>
+        <div class="field"><label class="f">备份名称（可选）</label><input id="bakName" type="text" placeholder="升级前快照"></div>
+        <button class="btn" id="bakBtn">创建备份</button>
+        <div id="prog2" class="hidden"><div class="bar"><i id="progBar2"></i></div><div id="progTxt2"></div></div>
+      </div>
+      <div class="card">
+        <h3>备份列表</h3>
+        <div id="bakList"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="card">
+        <h3>导入系统</h3>
+        <p class="hint">从 .tar.gz 恢复为系统。文件可以是本机导出、其他设备导出，或 Ubuntu Base 镜像。</p>
+        <div class="field"><label class="f">镜像文件</label>
+          <div class="row"><input id="impPath" type="text" placeholder="/sdcard/Download/ubuntu.tar.gz"><button class="btn ghost sm" id="pickBtn">选择</button></div>
+        </div>
+        <div class="field"><label class="f">新系统名称</label><input id="impName" type="text" placeholder="ubuntu-copy"></div>
+        <button class="btn" id="impBtn">导入</button>
+      </div>
+    </section>
+
+    <!-- ===== settings ===== -->
+    <section class="view" id="v-cfg">
+      <div class="card">
+        <h3>MCP 服务</h3>
+        <div class="kv"><div><div class="k">状态</div><div class="d" id="mcpState">检查中</div></div>
+          <button class="btn sm ghost" id="mcpToggle">切换</button></div>
+        <div class="field" style="margin-top:10px"><label class="f">端口</label><input id="cfgPort" type="number" min="1024" max="65535"></div>
+        <div class="field"><label class="f">访问令牌（留空则不鉴权）</label><input id="cfgToken" type="password" placeholder="可选"></div>
+        <div class="kv"><div><div class="k">局域网访问</div><div class="d">关闭后仅 127.0.0.1 可连接（配合 adb forward）</div></div>
+          <input type="checkbox" id="cfgLan" style="width:20px;height:20px;accent-color:#3DDC97"></div>
+        <div class="kv"><div><div class="k">随 App 启动</div><div class="d">打开 App 时自动启动 MCP 服务</div></div>
+          <input type="checkbox" id="cfgAuto" style="width:20px;height:20px;accent-color:#3DDC97"></div>
+        <div style="margin-top:12px"><button class="btn" id="cfgSave">保存并重启服务</button></div>
+      </div>
+
+      <div class="card">
+        <h3>环境</h3>
+        <div class="field"><label class="f">默认系统</label><select id="cfgSys"></select></div>
+        <div class="field"><label class="f">终端字号</label><input id="cfgFont" type="number" min="9" max="28"></div>
+        <div class="kv"><div><div class="k">全部文件访问</div><div class="d">用于读写 /sdcard/Download 里的镜像</div></div>
+          <button class="btn sm ghost" id="allFiles">去授权</button></div>
+        <div style="margin-top:12px"><button class="btn" id="cfgSave2">保存</button></div>
+      </div>
+
+      <div class="card">
+        <h3>日志</h3>
+        <pre class="log" id="logBox">点击下方按钮加载</pre>
+        <div class="row" style="margin-top:10px">
+          <button class="btn sm ghost" id="logLoad">加载日志</button>
+          <button class="btn sm ghost" id="logClear">清空</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>关于</h3>
+        <p class="hint" id="about"></p>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ helpers */
+const $ = s => document.querySelector(s);
+const N = window.ProroomNative || {};
+
+function call(fn, ...args){
+  try{
+    if (typeof N[fn] !== "function") return {ok:false, error:"native bridge unavailable: "+fn};
+    const raw = N[fn](...args);
+    return JSON.parse(raw);
+  }catch(e){ return {ok:false, error:String(e)}; }
+}
+let toastTimer=null;
+function toast(msg){
+  const t=$("#toast"); t.textContent=msg; t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("on"),2200);
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ANSI -> html (16 colours + bold/dim) */
+const ANSI={30:"#484F58",31:"#FF7B72",32:"#3DDC97",33:"#D29922",34:"#58A6FF",35:"#BC8CFF",36:"#39C5CF",37:"#B1BAC4",
+            90:"#6E7681",91:"#FFA198",92:"#56D364",93:"#E3B341",94:"#79C0FF",95:"#D2A8FF",96:"#56D4DD",97:"#F0F6FC"};
+function ansi(html){
+  const parts=html.split(/(\x1b\[[0-9;]*[A-Za-z])/g);
+  let out="",open=false;
+  for(const p of parts){
+    const m=p.match(/^\x1b\[([0-9;]*)m$/);
+    if(m){
+      const codes=(m[1]||"0").split(";").filter(Boolean);
+      if(!codes.length||codes.includes("0")){ if(open){out+="</span>";open=false;} continue; }
+      for(const c of codes){
+        if(ANSI[c]){ if(open)out+="</span>"; out+=`<span style="color:${ANSI[c]}">`; open=true; }
+      }
+    }else{ out+=p; }
+  }
+  if(open)out+="</span>";
+  return out;
+}
+function termAppend(text, cls){
+  const box=$("#termOut");
+  const atBottom = box.scrollHeight-box.scrollTop-box.clientHeight < 60;
+  const span=document.createElement("span");
+  if(cls) span.className=cls;
+  const safe=esc(text);
+  span.innerHTML = cls?safe:ansi(safe);
+  box.appendChild(span);
+  if(atBottom) box.scrollTop=box.scrollHeight;
+}
+
+/* --------------------------------------------------------------------- tabs */
+document.querySelectorAll("nav button").forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    $("#v-"+b.dataset.v).classList.add("active");
+    if(b.dataset.v==="sys") refreshSystems();
+    if(b.dataset.v==="bak"){ refreshSystems(true); refreshBackups(); }
+    if(b.dataset.v==="cfg") loadConfig();
+  };
+});
+
+/* ------------------------------------------------------------------- status */
+let lastState=null;
+function refreshStatus(){
+  const s=call("status");
+  if(!s.ok){ $("#mcpUrl").textContent="bridge error"; return; }
+  lastState=s;
+  $("#dot").classList.toggle("on", !!s.mcp_running);
+  $("#mcpUrl").textContent = s.mcp_url || "";
+  $("#mcpUrl").title="点击复制";
+  $("#mcpUrl").onclick=()=>{ call("copy", s.mcp_url); toast("已复制 MCP 地址"); };
+  const d=s.device||{};
+  $("#devInfo").textContent = `${d.model} · Android ${d.android_release} · ${s.runtime_ready?"runtime ok":"runtime missing"} · ${s.disk_free}`;
+  $("#mcpState").textContent = s.mcp_running ? ("运行中 · "+(s.mcp_url||"")) : ("已停止"+(s.mcp_error?(" · "+s.mcp_error):""));
+  document.getElementById("termOut").style.fontSize=(s.term_font||14)+"px";
+  const ab=$("#about");
+  if(ab) ab.innerHTML = `proroom ${esc(s.version||"")} · Android ${esc(d.android_release||"")} (API ${esc(String(d.sdk_int||""))})<br>`+
+    `无 root 运行完整 glibc Linux 用户空间。<br>`+
+    `内核运行时：<b>proroot</b> © coderred — 依据其许可在完整应用包内分发未修改二进制。`;
+}
+
+/* ----------------------------------------------------------------- terminal */
+let termBusy=false, termOffset=0, termJob=null;
+
+function setTermBusy(b){
+  termBusy=b; $("#runBtn").disabled=b; $("#runBtn").textContent=b?"运行中":"运行";
+}
+
+function runCommand(cmd){
+  if(!cmd.trim()) return;
+  if(cmd.trim()==="clear"){ $("#termOut").innerHTML=""; return; }
+  if(termBusy){ toast("当前命令仍在执行"); return; }
+  termAppend("$ "+cmd+"\n","cmd");
+  const r=call("exec", cmd, "");
+  if(!r.ok){ termAppend((r.error||"执行失败")+"\n","err"); return; }
+  termJob=r.job_id; termOffset=0; setTermBusy(true);
+  pollJob();
+}
+
+function pollJob(){
+  if(!termJob) return;
+  const r=call("jobOutput", termJob, termOffset);
+  if(!r.ok){ termAppend((r.error||"读取输出失败")+"\n","err"); finishJob(); return; }
+  if(r.output){ termAppend(r.output, null); }
+  termOffset=r.next_offset||termOffset;
+  if(r.running){
+    setTimeout(pollJob, 120);
+  }else{
+    const code=(r.exit_code===null||r.exit_code===undefined)?-1:r.exit_code;
+    termAppend(`[exit ${code}]\n`, code===0?"meta":"err");
+    finishJob();
+  }
+}
+function finishJob(){ termJob=null; setTermBusy(false); }
+
+$("#runBtn").onclick=()=>{ const el=$("#cmd"); runCommand(el.value); el.value=""; };
+$("#cmd").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); runCommand(e.target.value); e.target.value=""; }});
+document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>runCommand(c.dataset.cmd));
+
+/* ------------------------------------------------------------------ systems */
+function refreshSystems(onlySelect){
+  const r=call("systems");
+  if(!r.ok){ if(!onlySelect) $("#sysList").innerHTML=`<div class="empty">${esc(r.error||"读取失败")}</div>`; return; }
+  const opts=(r.systems||[]).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}${s.pretty_name?" · "+esc(s.pretty_name):""}</option>`).join("");
+  if(!onlySelect){
+    if(!r.systems || !r.systems.length){
+      $("#sysList").innerHTML='<div class="empty">还没有安装系统。到下方安装 Ubuntu。</div>';
+    }else{
+      $("#sysList").innerHTML=r.systems.map(s=>`
+        <div class="item">
+          <div class="grow">
+            <div class="t">${esc(s.name)}${s.has_shell?'<span class="tag">ready</span>':'<span class="tag" style="background:#2A1519;color:#FF7B72">broken</span>'}</div>
+            <div class="s">${esc(s.pretty_name||"Linux")} · ${esc(s.size)} · ${s.files} files</div>
+          </div>
+          <button class="btn sm ghost" onclick="useSystem('${esc(s.name)}')">终端</button>
+          <button class="btn sm danger" onclick="removeSystem('${esc(s.name)}')">删除</button>
+        </div>`).join("");
+    }
+  }
+  const sel=$("#bakSys"), cfg=$("#cfgSys");
+  if(sel) sel.innerHTML=opts||'<option value="">无</option>';
+  if(cfg) cfg.innerHTML=opts||'<option value="">无</option>';
+  if(r.presets){
+    const src=$("#newSysSrc");
+    if(src && !src.dataset.filled){
+      src.dataset.filled="1";
+      const cur=src.value;
+      src.innerHTML=Object.keys(r.presets).map(k=>`<option value="${esc(k)}">${k==="ubuntu"?"Ubuntu 24.04 LTS (推荐)":k==="ubuntu22"?"Ubuntu 22.04 LTS":esc(k)}</option>`).join("");
+      src.value=cur;
+    }
+  }
+}
+function useSystem(name){
+  document.querySelector('nav button[data-v="term"]').click();
+  toast("当前系统："+name);
+  call("setDefaultSystem", name);
+}
+function removeSystem(name){
+  if(!confirm("删除系统 "+name+" 及其所有文件？备份不会被删除。")) return;
+  const r=call("deleteSystem", name);
+  toast(r.ok?"已开始删除":"删除失败："+(r.error||""));
+  setTimeout(refreshSystems, 1200);
+}
+
+$("#installBtn").onclick=()=>{
+  const name=$("#newSysName").value.trim()||"ubuntu";
+  const src=$("#newSysSrc").value;
+  const r=call("install", name, src);
+  if(!r.ok){ toast("无法安装："+(r.error||"")); return; }
+  toast("开始安装 "+name);
+  $("#prog").classList.add("on"); $("#installBtn").disabled=true;
+};
+
+/* ------------------------------------------------------------------ backups */
+function refreshBackups(){
+  const r=call("backups");
+  if(!r.ok){ $("#bakList").innerHTML=`<div class="empty">${esc(r.error||"读取失败")}</div>`; return; }
+  if(!r.backups||!r.backups.length){
+    $("#bakList").innerHTML='<div class="empty">暂无备份</div>';
+    return;
+  }
+  $("#bakList").innerHTML=r.backups.map(b=>`
+    <div class="item">
+      <div class="grow">
+        <div class="t">${esc(b.name)}</div>
+        <div class="s">${esc(b.created_at_text||"")} · ${esc(b.size_text||"")} · ${esc(b.system||"")}</div>
+      </div>
+      <button class="btn sm ghost" onclick="restoreBackup('${esc(b.id)}','${esc(b.system||"")}')">还原</button>
+      <button class="btn sm ghost" onclick="exportBackup('${esc(b.id)}')">导出</button>
+      <button class="btn sm danger" onclick="deleteBackup('${esc(b.id)}')">删</button>
+    </div>`).join("");
+}
+function restoreBackup(id, sys){
+  if(!confirm("用该备份覆盖系统 "+(sys||"")+" ？当前内容会先自动快照。")) return;
+  const r=call("backupRestore", id, sys);
+  toast(r.ok?"开始还原":"失败："+(r.error||""));
+  $("#prog2").classList.remove("hidden");
+}
+function exportBackup(id){
+  const r=call("exportBackup", id, "");
+  toast(r.ok?"正在导出到应用目录":"失败："+(r.error||""));
+}
+function deleteBackup(id){
+  if(!confirm("删除该备份？")) return;
+  const r=call("backupDelete", id);
+  toast(r.ok?"已删除":"失败");
+  refreshBackups();
+}
+$("#bakBtn").onclick=()=>{
+  const sys=$("#bakSys").value;
+  if(!sys){ toast("没有可备份的系统"); return; }
+  const r=call("backupCreate", sys, $("#bakName").value.trim());
+  if(!r.ok){ toast("失败："+(r.error||"")); return; }
+  $("#prog2").classList.remove("hidden");
+  toast("开始备份");
+};
+$("#pickBtn").onclick=()=>{ const r=call("pickFile"); if(!r.ok) toast("无法打开文件选择器"); };
+$("#impBtn").onclick=()=>{
+  const p=$("#impPath").value.trim(), n=$("#impName").value.trim();
+  if(!p||!n){ toast("请填写镜像路径和系统名"); return; }
+  const r=call("importArchive", p, n);
+  toast(r.ok?"开始导入":"失败："+(r.error||""));
+  $("#prog2").classList.remove("hidden");
+};
+
+/* ----------------------------------------------------------------- progress */
+let lastProgressKey="";
+function pollProgress(){
+  const r=call("progress");
+  if(r.ok && r.task){
+    const t=r.task;
+    const key=t.kind+"|"+t.percent+"|"+t.message+"|"+t.running;
+    if(key!==lastProgressKey){
+      lastProgressKey=key;
+      const txt=`${t.kind} ${t.subject} · ${t.percent}% · ${t.message}`;
+      ["#progTxt","#progTxt2"].forEach(s=>{ const el=$(s); if(el) el.textContent=txt; });
+      ["#progBar","#progBar2"].forEach(s=>{ const el=$(s); if(el) el.style.width=(t.percent>0?t.percent:8)+"%"; });
+      if(!t.running){
+        $("#installBtn").disabled=false;
+        if(t.error) toast(t.kind+" 失败："+t.error);
+        else toast(t.kind+" 完成");
+        refreshSystems(); refreshBackups();
+        setTimeout(()=>{ $("#prog").classList.remove("on"); $("#prog2").classList.add("hidden"); },2500);
+      }
+    }
+  }
+  const picked=call("lastPickedFile");
+  if(picked.ok && picked.path){
+    $("#impPath").value=picked.path;
+    call("clearPickedFile");
+    const base=picked.path.split("/").pop();
+    if(!$("#impName").value && base.indexOf("picked-")===0){
+      $("#impName").value="imported";
+    }
+    toast("已选择文件");
+  }
+  setTimeout(pollProgress, 800);
+}
+
+/* ----------------------------------------------------------------- settings */
+function loadConfig(){
+  const r=call("config");
+  if(!r.ok) return;
+  $("#cfgPort").value=r.port;
+  $("#cfgToken").value="";
+  $("#cfgToken").placeholder=r.token_set?"已设置（留空不修改）":"可选，留空则不鉴权";
+  $("#cfgLan").checked=!!r.bind_lan;
+  $("#cfgAuto").checked=!!r.autostart;
+  $("#cfgFont").value=r.term_font||14;
+  $("#cfgSys").value=r.default_system||"";
+}
+$("#cfgSave").onclick=()=>{
+  const o={port:parseInt($("#cfgPort").value||"8765",10), bind_lan:$("#cfgLan").checked, autostart:$("#cfgAuto").checked};
+  const tok=$("#cfgToken").value;
+  if(tok) o.token=tok;
+  const r=call("setConfig", JSON.stringify(o));
+  if(!r.ok){ toast("保存失败："+(r.error||"")); return; }
+  call("startMcp");
+  toast("已保存，服务已重启");
+  setTimeout(refreshStatus,900);
+};
+$("#cfgSave2").onclick=()=>{
+  const o={default_system:$("#cfgSys").value, term_font:parseInt($("#cfgFont").value||"14",10)};
+  const r=call("setConfig", JSON.stringify(o));
+  toast(r.ok?"已保存":"失败："+(r.error||""));
+  refreshStatus();
+};
+$("#mcpToggle").onclick=()=>{
+  const on=lastState && lastState.mcp_running;
+  const r=call(on?"stopMcp":"startMcp");
+  toast(r.ok?(on?"已停止":"已启动"):"操作失败");
+  setTimeout(refreshStatus,800);
+};
+$("#allFiles").onclick=()=>{ call("openAllFiles"); toast("请在系统设置中允许"); };
+$("#logLoad").onclick=()=>{ const r=call("logs",300); $("#logBox").textContent=r.ok?r.log:(r.error||""); };
+$("#logClear").onclick=()=>{ call("clearLogs"); $("#logBox").textContent="已清空"; };
+
+/* --------------------------------------------------------------- boot / loop */
+window.__onResume=()=>{ refreshStatus(); refreshSystems(); };
+function boot(){
+  termAppend("proroom · rootless Linux on Android\n","meta");
+  termAppend("输入命令，或在上方 tab 里安装系统 / 备份 / 配置 MCP。\n\n","meta");
+  refreshStatus();
+  refreshSystems();
+  pollProgress();
+  setInterval(refreshStatus, 4000);
+}
+boot();
+</script>
+</body>
+</html>

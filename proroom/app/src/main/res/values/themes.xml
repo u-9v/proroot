@@ -1,0 +1,9 @@
+<resources>
+    <style name="ProroomTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0B0F14</item>
+        <item name="android:statusBarColor">#FF0B0F14</item>
+        <item name="android:navigationBarColor">#FF0B0F14</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#FF3DDC97</item>
+    </style>
+</resources>

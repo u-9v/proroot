@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">proroom</string>
+    <string name="notif_channel_name">MCP service</string>
+    <string name="notif_running">proroom MCP is running</string>
+</resources>

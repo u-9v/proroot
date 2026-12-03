@@ -1,0 +1,3 @@
+-dontwarn org.apache.commons.**
+-keep class io.proroom.app.** { *; }
+-keep class org.apache.commons.compress.** { *; }
