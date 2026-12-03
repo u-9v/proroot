@@ -137,10 +137,12 @@ jobs:
           test -n "$SRC"
           VERSION=$(grep -oE 'versionName = "[^"]+"' proroom/app/build.gradle.kts | head -1 | cut -d'"' -f2)
           SHA=$(git rev-parse --short HEAD)
-          OUT="proroom-${VERSION}-${SHA}.apk"
+          # Fixed asset name so the download URL never changes between builds.
+          OUT="proroom-${VERSION}.apk"
           cp "$SRC" "$OUT"
           ls -lh "$OUT"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
+          echo "name=$OUT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
@@ -170,5 +172,11 @@ jobs:
               --title "proroom (rolling build)" \
               --notes "Automatically built from main on every change. Sideload the APK below." \
               --prerelease
+          # Keep exactly one APK in the rolling release.
+          for old in $(gh release view proroom-latest --json assets --jq '.assets[].name'); do
+            if [ "$old" != "${{ steps.apk.outputs.name }}" ]; then
+              gh release delete-asset proroom-latest "$old" -y || true
+            fi
+          done
           gh release upload proroom-latest "${{ steps.apk.outputs.path }}" --clobber
           echo "Download: https://github.com/${{ github.repository }}/releases/download/proroom-latest/${{ steps.apk.outputs.path }}"
