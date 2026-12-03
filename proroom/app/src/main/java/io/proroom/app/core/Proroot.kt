@@ -40,10 +40,14 @@ class Proroot(private val ctx: Context) {
             "libproroot-stub-loader.so"
         )
 
-        /** Default rootfs mirrors (arm64). The installer also accepts a custom URL. */
+        /**
+         * Default rootfs sources (arm64). The Tsinghua mirror is used first because
+         * it is reliably reachable from mainland China; RootfsManager automatically
+         * falls back to cdimage.ubuntu.com when a mirror is unavailable.
+         */
         val PRESETS = linkedMapOf(
-            "ubuntu" to "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/",
-            "ubuntu22" to "https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/"
+            "ubuntu" to "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/24.04/release/",
+            "ubuntu22" to "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/22.04/release/"
         )
     }
 

@@ -79,21 +79,38 @@ class RootfsManager(private val ctx: Context) {
         var downloaded = false
         try {
             if (archive == null) {
-                val url = resolveUrl(source)
-                val fileName = url.substringAfterLast('/').ifBlank { "$sys.tar.gz" }
-                archive = File(proroot.downloadsDir, fileName)
-                if (!archive.exists() || archive.length() == 0L) {
-                    report(InstallProgress(sys, "downloading", "downloading $url", 0, -1, 0, started))
-                    download(url, archive) { done, total ->
-                        val pct = if (total > 0) ((done * 100) / total).toInt() else 0
-                        report(
-                            InstallProgress(
-                                sys, "downloading",
-                                "downloading ${human(done)}" + if (total > 0) " / ${human(total)}" else "",
-                                done, total, pct, started
-                            )
-                        )
+                val candidates = resolveCandidates(source)
+                var lastError: Throwable? = null
+                for ((index, url) in candidates.withIndex()) {
+                    val fileName = url.substringAfterLast('/').ifBlank { "$sys.tar.gz" }
+                    val target = File(proroot.downloadsDir, fileName)
+                    if (target.isFile && target.length() > 0L && index > 0) {
+                        // A previous mirror already produced a partial file; start clean.
+                        target.delete()
                     }
+                    report(InstallProgress(sys, "downloading", "downloading $url", 0, -1, 0, started))
+                    try {
+                        download(url, target) { done, total ->
+                            val pct = if (total > 0) ((done * 100) / total).toInt() else 0
+                            report(
+                                InstallProgress(
+                                    sys, "downloading",
+                                    "downloading ${human(done)}" + if (total > 0) " / ${human(total)}" else "",
+                                    done, total, pct, started
+                                )
+                            )
+                        }
+                        archive = target
+                        lastError = null
+                        break
+                    } catch (t: Throwable) {
+                        lastError = t
+                        target.delete()
+                        AppLog.w("Rootfs", "mirror failed ($url): ${t.message}")
+                    }
+                }
+                if (archive == null) {
+                    throw IOException("all mirrors failed: ${lastError?.message}", lastError)
                 }
                 downloaded = true
             } else if (!archive.isFile || archive.length() < 1024) {
@@ -187,16 +204,46 @@ class RootfsManager(private val ctx: Context) {
         return proroot.listSystems().first { it.name == dstName }
     }
 
-    /** Resolve a preset name or URL to a concrete arm64 tarball URL. */
-    fun resolveUrl(source: String): String {
+    /** Resolve a preset name or URL to an ordered list of candidate tarball URLs. */
+    fun resolveCandidates(source: String): List<String> {
         val s = source.trim()
-        if (s.startsWith("http://") || s.startsWith("https://")) {
-            return if (s.endsWith(".tar.gz") || s.endsWith(".tgz")) s else discoverInDirectory(s)
+        val bases: List<String> = if (s.startsWith("http://") || s.startsWith("https://")) {
+            if (s.endsWith(".tar.gz") || s.endsWith(".tgz")) return listOf(s)
+            listOf(s) + mirrorSwaps(s)
+        } else {
+            val primary = presets()[s] ?: throw IllegalArgumentException(
+                "unknown source '$s'. Use a preset (${presets().keys.joinToString()}) or a direct https URL"
+            )
+            listOf(primary) + mirrorSwaps(primary)
         }
-        val base = presets()[s] ?: throw IllegalArgumentException(
-            "unknown source '$s'. Use a preset (${presets().keys.joinToString()}) or a direct https URL"
-        )
-        return discoverInDirectory(base)
+
+        val out = LinkedHashSet<String>()
+        var lastError: Throwable? = null
+        for (base in bases) {
+            try {
+                val direct = if (base.endsWith(".tar.gz") || base.endsWith(".tgz")) base else discoverInDirectory(base)
+                out.add(direct)
+                out.addAll(mirrorSwaps(direct))
+            } catch (t: Throwable) {
+                lastError = t
+                AppLog.w("Rootfs", "cannot resolve $base: ${t.message}")
+            }
+        }
+        if (out.isEmpty()) {
+            throw IOException("cannot resolve rootfs source '$source': ${lastError?.message}", lastError)
+        }
+        return out.toList()
+    }
+
+    /** Rewrite a URL between the Tsinghua mirror and the upstream cdimage host. */
+    private fun mirrorSwaps(url: String): List<String> {
+        val out = ArrayList<String>(2)
+        if (url.contains("mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/")) {
+            out.add(url.replace("https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/", "https://cdimage.ubuntu.com/"))
+        } else if (url.contains("cdimage.ubuntu.com/")) {
+            out.add(url.replace("https://cdimage.ubuntu.com/", "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/"))
+        }
+        return out
     }
 
     private fun discoverInDirectory(base: String): String {
