@@ -157,6 +157,7 @@ class RootfsManager(private val ctx: Context) {
             report(InstallProgress(sys, "done", "installed $entries entries", 0, -1, 100, started))
             ProgressCenter.end()
             if (downloaded) archive.delete()
+            proroot.invalidateCache()
             return proroot.listSystems().firstOrNull { it.name == sys } ?: throw IOException("install finished but system is missing")
         } catch (t: Throwable) {
             File(proroot.rootfsRoot, ".tmp-$sys").deleteRecursively()
@@ -175,7 +176,9 @@ class RootfsManager(private val ctx: Context) {
         val dir = proroot.systemDir(sys)
         if (!dir.exists()) return false
         JobManager.killAllFor(sys)
-        return dir.deleteRecursively()
+        val ok = dir.deleteRecursively()
+        proroot.invalidateCache()
+        return ok
     }
 
     fun rename(old: String, new: String): Boolean {

@@ -39,19 +39,22 @@ class FsApi(private val ctx: Context) {
         return describe(system, f)
     }
 
-    fun list(system: String, path: String, showHidden: Boolean = true): JSONObject {
+    fun list(system: String, path: String, showHidden: Boolean = true, limit: Int = 500): JSONObject {
         val f = resolve(system, path)
         if (!f.exists()) throw IOException("no such file or directory: $path")
         if (!f.isDirectory) throw IOException("not a directory: $path")
-        val children = f.listFiles() ?: emptyArray()
+        val all = f.listFiles() ?: emptyArray()
+        val visible = all.filter { showHidden || !it.name.startsWith(".") }
+        val children = visible
+            .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase(Locale.US) }))
+            .take(limit.coerceIn(1, 5000))
         val arr = JSONArray()
-        children.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase(Locale.US) })).forEach { c ->
-            if (!showHidden && c.name.startsWith(".")) return@forEach
-            arr.put(describe(system, c))
-        }
+        children.forEach { c -> arr.put(describe(system, c)) }
         return JSONObject().apply {
             put("path", path)
             put("count", arr.length())
+            put("total", visible.size)
+            put("truncated", visible.size > arr.length())
             put("entries", arr)
         }
     }

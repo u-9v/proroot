@@ -57,6 +57,12 @@ class Proroot(private val ctx: Context) {
     val backupsDir: File = File(ctx.filesDir, "backups")
     val downloadsDir: File = File(ctx.cacheDir, "downloads")
 
+    @Volatile
+    private var cacheAt: Long = 0L
+
+    @Volatile
+    private var cacheList: List<SystemInfo>? = null
+
     init {
         rootfsRoot.mkdirs()
         backupsDir.mkdirs()
@@ -72,7 +78,22 @@ class Proroot(private val ctx: Context) {
     fun exists(name: String): Boolean = File(systemDir(name), "bin/sh").exists() ||
             File(systemDir(name), "usr/bin/env").exists()
 
-    fun listSystems(): List<SystemInfo> {
+    fun listSystems(force: Boolean = false): List<SystemInfo> {
+        val now = System.currentTimeMillis()
+        val cached = cacheList
+        if (!force && cached != null && now - cacheAt < 20_000) return cached
+        val computed = scanSystems()
+        cacheList = computed
+        cacheAt = now
+        return computed
+    }
+
+    fun invalidateCache() {
+        cacheAt = 0L
+        cacheList = null
+    }
+
+    private fun scanSystems(): List<SystemInfo> {
         val dirs = rootfsRoot.listFiles { f -> f.isDirectory && !f.name.startsWith(".tmp-") } ?: return emptyList()
         return dirs.sortedBy { it.name }.map { dir ->
             val size = dirSize(dir.toPath())

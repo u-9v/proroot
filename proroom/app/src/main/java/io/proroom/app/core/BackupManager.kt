@@ -192,6 +192,7 @@ class BackupManager(private val ctx: Context) {
                 incoming.deleteRecursively()
             }
             trash.deleteRecursively()
+            proroot.invalidateCache()
             ProgressCenter.end()
             AppLog.i("Backup", "restored ${info.id} into $targetSystem")
             return proroot.listSystems().firstOrNull { it.name == targetSystem }

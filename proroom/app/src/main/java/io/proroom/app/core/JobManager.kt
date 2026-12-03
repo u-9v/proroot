@@ -21,7 +21,7 @@ class Job(
     val timeoutMs: Long
 ) {
     companion object {
-        const val MAX_OUTPUT = 2 * 1024 * 1024
+        const val MAX_OUTPUT = 1024 * 1024
     }
 
     @Volatile
@@ -92,7 +92,7 @@ class Job(
 
 object JobManager {
 
-    private const val MAX_JOBS = 80
+    private const val MAX_JOBS = 20
 
     private val jobs = ConcurrentHashMap<String, Job>()
     private val order = ArrayDeque<String>()
