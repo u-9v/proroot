@@ -188,7 +188,10 @@ pre.log{background:#05080B;border:1px solid var(--line);border-radius:9px;paddin
           <input type="checkbox" id="cfgLan" style="width:20px;height:20px;accent-color:#3DDC97"></div>
         <div class="kv"><div><div class="k">随 App 启动</div><div class="d">打开 App 时自动启动 MCP 服务</div></div>
           <input type="checkbox" id="cfgAuto" style="width:20px;height:20px;accent-color:#3DDC97"></div>
-        <div style="margin-top:12px"><button class="btn" id="cfgSave">保存并重启服务</button></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="cfgSave">保存并重启服务</button>
+          <button class="btn ghost" id="copyCfg">复制客户端配置</button>
+        </div>
       </div>
 
       <div class="card">
@@ -491,6 +494,12 @@ function loadConfig(){
   $("#cfgFont").value=r.term_font||14;
   $("#cfgSys").value=r.default_system||"";
 }
+$("#copyCfg").onclick=()=>{
+  const url=(lastState&&lastState.mcp_url)||("http://127.0.0.1:"+(($("#cfgPort")||{}).value||8765)+"/mcp");
+  const cfg={mcpServers:{proroom:{type:"http",url}}};
+  call("copy", JSON.stringify(cfg,null,2));
+  toast("已复制，粘贴到客户端配置里");
+};
 $("#cfgSave").onclick=()=>{
   const o={port:parseInt($("#cfgPort").value||"8765",10), bind_lan:$("#cfgLan").checked, autostart:$("#cfgAuto").checked};
   const tok=$("#cfgToken").value;

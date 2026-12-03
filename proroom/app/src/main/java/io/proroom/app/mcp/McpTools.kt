@@ -332,7 +332,7 @@ class McpTools(private val ctx: Context) {
                 "exit_code" to (job.exitCode ?: -1),
                 "status" to job.status,
                 "duration_ms" to job.elapsedMs(),
-                "output" to job.output(),
+                "output" to cleanOutput(job.output()),
                 "truncated" to job.truncated
             )
         }
@@ -386,7 +386,7 @@ class McpTools(private val ctx: Context) {
                 "status" to job.status,
                 "exit_code" to (job.exitCode ?: JSONObject.NULL),
                 "offset" to offset,
-                "output" to job.output(offset),
+                "output" to cleanOutput(job.output(offset)),
                 "output_length" to job.outputLength(),
                 "next_offset" to job.outputLength(),
                 "truncated" to job.truncated
@@ -597,6 +597,17 @@ class McpTools(private val ctx: Context) {
             val mode = parseMode(a.jstr("mode") ?: throw RpcError(-32602, "mode required"))
             J.obj("ok" to fs.chmod(sys, path, mode), "system" to sys, "path" to path, "mode" to String.format("%04o", mode))
         }
+    }
+
+    /**
+     * MCP clients are text consumers: strip ANSI escapes and cap the payload so a
+     * verbose build log cannot blow up the JSON-RPC frame.
+     */
+    private fun cleanOutput(raw: String, limit: Int = 200_000): String {
+        val noAnsi = raw.replace(Regex("\u001B\\[[0-9;?]*[A-Za-z]"), "")
+        if (noAnsi.length <= limit) return noAnsi
+        val omitted = noAnsi.length - limit
+        return "[... $omitted chars omitted, showing the tail ...]\n" + noAnsi.takeLast(limit)
     }
 
     private fun parseMode(s: String): Int {
