@@ -30,7 +30,7 @@
 | Linux 运行时 | 基于 proroot（LD_PRELOAD + 二进制补丁，零 ptrace 开销），真 glibc，可跑 Node.js / Python / git / Chromium |
 | 多系统 | 同时安装多个 rootfs，随时切换，互不干扰 |
 | 终端 | 内置终端界面，支持 ANSI 颜色、命令历史、长任务流式输出 |
-| MCP | 29 个工具，覆盖执行、文件、系统生命周期、备份恢复 |
+| MCP | 32 个工具，覆盖执行、文件、系统生命周期、备份恢复 |
 | 备份 | 整机 tar.gz 快照，保留权限 / 符号链接 / 硬链接，可增量管理多份 |
 | 导出 / 导入 | 整机打包到 `/sdcard/Download`，或从任意 tar.gz 导入为新系统 |
 | 还原 | 一键回滚，还原前自动快照当前系统 |
@@ -38,7 +38,7 @@
 
 ## 安装
 
-从本仓库 [Releases](../../releases/tag/proroom-latest) 下载 `proroom-*.apk`，直接安装（需要允许「安装未知来源应用」）。
+从本仓库 [Releases](../releases/tag/proroom-latest) 下载 `proroom-*.apk`，直接安装（需要允许「安装未知来源应用」）。
 
 - 要求：Android 8.0+（API 26），arm64-v8a
 - 首次打开后到「系统」页安装 Ubuntu（约 30MB，需联网）
@@ -166,7 +166,7 @@ proroom/
         │   └── Diagnostics.kt        自检
         ├── mcp/
         │   ├── McpServer.kt          Streamable HTTP + JSON-RPC 2.0
-        │   └── McpTools.kt           29 个工具
+        │   └── McpTools.kt           32 个工具
         └── ui/MainActivity.kt        WebView + JS bridge
 ```
 
